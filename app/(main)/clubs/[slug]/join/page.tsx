@@ -254,7 +254,7 @@ export default function ClubJoinPage() {
           <Field label="Full name" value={fullName} onChange={setFullName} required />
           <Field label="Email" type="email" value={email} onChange={setEmail} required />
           <Field label="Phone / WhatsApp" value={phone} onChange={setPhone} />
-          <Field label="Student ID" value={studentId} onChange={setStudentId} />
+          <Field label="Student REG.NO." value={studentId} onChange={setStudentId} />
           <Field label="Course" value={course} onChange={setCourse} />
           <Field label="Year of study" value={yearOfStudy} onChange={setYearOfStudy} />
 
