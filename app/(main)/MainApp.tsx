@@ -100,16 +100,13 @@ export default function MainApp() {
         return <HomePage />;
     }
     // match most-specific club routes first
-    const clubSlugManage = pathname.match(/\/clubs\/([^/]+)\/manage/);
+       const clubSlugManage = pathname.match(/\/clubs\/([^/]+)\/manage/);
     if (clubSlugManage) {
       return <ClubManagePage params={{ slug: clubSlugManage[1] }} />;
     }
     const clubSlug = pathname.match(/\/clubs\/([^/]+)/);
     if (clubSlug) {
-      return <ClubPortalPage params={{ slug: clubSlug[1] }} />;
-    }
-    if (pathname.includes('/clubs')) {
-      return <ClubsPage />;
+      return <ClubPortalPage />;
     }
     if (pathname.includes('/profile')) return <ProfilePage />;
     return <MarketPage/>;
