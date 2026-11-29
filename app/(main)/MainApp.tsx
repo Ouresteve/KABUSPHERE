@@ -15,6 +15,7 @@ import ClubManagePage from './clubs/[slug]/manage/page';
 import AdminPage from './admin/page';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
+import ClubJoinPage from './clubs/[slug]/join/page';
 
 
 
@@ -100,7 +101,12 @@ export default function MainApp() {
         return <HomePage />;
     }
     // match most-specific club routes first
-         const clubSlugManage = pathname.match(/\/clubs\/([^/]+)\/manage/);
+         // most-specific club routes first
+    const clubJoin = pathname.match(/\/clubs\/([^/]+)\/join/);
+    if (clubJoin) {
+      return <ClubJoinPage />;
+    }
+    const clubSlugManage = pathname.match(/\/clubs\/([^/]+)\/manage/);
     if (clubSlugManage) {
       return <ClubManagePage params={{ slug: clubSlugManage[1] }} />;
     }
