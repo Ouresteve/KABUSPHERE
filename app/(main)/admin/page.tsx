@@ -32,7 +32,16 @@ type SchoolBadge = {
   campus_schools: { name: string }[];
   campuses: { name: string }[];
 };
-type ClubRole = 'club_admin' | 'membership_manager' | 'event_manager' | 'member';
+type ClubRole =
+  | 'administrator'
+  | 'treasurer'
+  | 'secretary'
+  | 'manager'
+  | 'owner'
+  | 'club_admin'
+  | 'membership_manager'
+  | 'event_manager'
+  | 'member';
 type CampusUser = {
   user_id: string;
   full_name: string;
@@ -44,6 +53,11 @@ type CampusUser = {
 };
 
 const clubRoles: { value: ClubRole; label: string }[] = [
+  { value: 'administrator', label: 'Administrator' },
+  { value: 'treasurer', label: 'Treasurer' },
+  { value: 'secretary', label: 'Secretary' },
+  { value: 'manager', label: 'Manager' },
+  { value: 'owner', label: 'Owner' },
   { value: 'club_admin', label: 'Club administrator' },
   { value: 'membership_manager', label: 'Membership manager' },
   { value: 'event_manager', label: 'Event manager' },

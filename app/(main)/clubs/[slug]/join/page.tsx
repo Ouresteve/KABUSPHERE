@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
@@ -12,7 +12,6 @@ import type { OrganizationPublic } from '@/lib/club-types';
 export default function ClubJoinPage() {
   const params = useParams();
   const slug = String(params?.slug || '');
-  const router = useRouter();
   const { user, loading: authLoading } = useAuth();
 
   const [org, setOrg] = useState<OrganizationPublic | null>(null);
@@ -98,7 +97,7 @@ export default function ClubJoinPage() {
     setError(null);
 
     const code = mpesaCode.trim().toUpperCase().replace(/\s+/g, '');
-    const amount = amountClaimed.trim() === '' ? null : Number(amountClaimed);
+    const amount = feeRequired ? Number(amountClaimed) : null;
 
     if (feeRequired) {
       if (!code) {
@@ -106,69 +105,43 @@ export default function ClubJoinPage() {
         setSubmitting(false);
         return;
       }
-      if (amount === null || Number.isNaN(amount) || amount < 0) {
-        setError('Enter a valid amount paid.');
+      if (amount === null || !Number.isFinite(amount) || amount <= 0) {
+        setError('Enter a positive amount paid.');
         setSubmitting(false);
         return;
       }
     }
 
-    const { data: appRow, error: appErr } = await supabase
-      .from('club_membership_applications')
-      .insert({
-        organization_id: org.id,
-        applicant_id: user.id,
-        full_name: fullName.trim(),
-        email: email.trim(),
-        phone: phone.trim() || null,
-        student_id: studentId.trim() || null,
-        course: course.trim() || null,
-        year_of_study: yearOfStudy.trim() || null,
-        notes: notes.trim(),
-        mpesa_code: code || null,
-        amount_claimed: amount,
-        payment_date: paymentDate || null,
-        payer_mpesa_name: payerName.trim() || null,
-        status: 'pending_treasurer',
-      })
-      .select('id')
-      .single();
+    const { error: appErr } = await supabase.rpc('submit_club_membership_application', {
+      p_organization_id: org.id,
+      p_full_name: fullName.trim(),
+      p_email: email.trim(),
+      p_phone: phone.trim() || null,
+      p_student_id: studentId.trim() || null,
+      p_course: course.trim() || null,
+      p_year_of_study: yearOfStudy.trim() || null,
+      p_notes: notes.trim(),
+      p_mpesa_code: feeRequired ? code : null,
+      p_amount_claimed: amount,
+      p_payment_date: feeRequired ? paymentDate || null : null,
+      p_payer_mpesa_name: feeRequired ? payerName.trim() || null : null,
+    });
 
     if (appErr) {
       const msg = appErr.message || 'Could not submit application.';
-      if (msg.toLowerCase().includes('duplicate') || appErr.code === '23505') {
+      if (msg.includes('club_payment_records_mpesa_code_unique')) {
+        setError('This M-Pesa code is already recorded. Check the code or contact the Treasurer.');
+      } else if (msg.toLowerCase().includes('already an active member')) {
+        setError('You are already an active member of this club.');
+      } else if (msg.includes('club_membership_applications_open_unique')) {
         setError('You already have an open application for this club.');
+      } else if (msg.toLowerCase().includes('duplicate') || appErr.code === '23505') {
+        setError(msg);
       } else {
         setError(msg);
       }
       setSubmitting(false);
       return;
-    }
-
-    if (code && amount !== null && appRow?.id) {
-      const { error: payErr } = await supabase.from('club_payment_records').insert({
-        organization_id: org.id,
-        purpose: 'membership',
-        membership_application_id: appRow.id,
-        payer_user_id: user.id,
-        mpesa_code: code,
-        payer_mpesa_name: payerName.trim() || null,
-        amount_claimed: amount,
-        payment_date: paymentDate || null,
-        status: 'pending_verification',
-      });
-
-      if (payErr) {
-        // Application exists; payment row failed (e.g. duplicate code)
-        setError(
-          payErr.code === '23505'
-            ? 'This M-Pesa code is already recorded. Application was saved — contact the Treasurer if this is wrong.'
-            : `Application saved, but payment record failed: ${payErr.message}`
-        );
-        setSubmitting(false);
-        setDone(true);
-        return;
-      }
     }
 
     setSubmitting(false);
@@ -214,8 +187,9 @@ export default function ClubJoinPage() {
           Application submitted
         </h1>
         <p className="mt-3 text-gray-600">
-          Your membership request is with the Treasurer for payment review. You will be admitted only
-          after payment is verified and leadership approves.
+          {feeRequired
+            ? 'Your application is with the Treasurer for payment verification. Club administration will review admission only after the payment is verified.'
+            : 'Your application is waiting for a club administrator to review. No membership payment is required.'}
         </p>
         <Link
           href={`/clubs/${org.slug}`}
@@ -260,29 +234,35 @@ export default function ClubJoinPage() {
 
           <div className="border-t border-gray-100 pt-4">
             <p className="text-sm font-semibold text-gray-900">Payment details</p>
-            {feeRequired && (
+            {feeRequired ? (
               <p className="mt-1 text-sm text-gray-600">
                 Expected fee: KSh {Number(org.membership_fee).toLocaleString()}
               </p>
+            ) : (
+              <p className="mt-1 text-sm text-gray-600">No membership payment is required.</p>
             )}
           </div>
 
-          <Field
-            label="M-Pesa transaction code"
-            value={mpesaCode}
-            onChange={setMpesaCode}
-            required={feeRequired}
-            placeholder="e.g. QH7X..."
-          />
-          <Field
-            label="Amount paid (KSh)"
-            type="number"
-            value={amountClaimed}
-            onChange={setAmountClaimed}
-            required={feeRequired}
-          />
-          <Field label="Payment date" type="date" value={paymentDate} onChange={setPaymentDate} />
-          <Field label="Name on M-Pesa" value={payerName} onChange={setPayerName} />
+          {feeRequired && (
+            <>
+              <Field
+                label="M-Pesa transaction code"
+                value={mpesaCode}
+                onChange={setMpesaCode}
+                required
+                placeholder="e.g. QH7X..."
+              />
+              <Field
+                label="Amount paid (KSh)"
+                type="number"
+                value={amountClaimed}
+                onChange={setAmountClaimed}
+                required
+              />
+              <Field label="Payment date" type="date" value={paymentDate} onChange={setPaymentDate} />
+              <Field label="Name on M-Pesa" value={payerName} onChange={setPayerName} />
+            </>
+          )}
           <Field label="Notes" value={notes} onChange={setNotes} textarea />
 
           {error && <p className="text-sm font-medium text-red-600">{error}</p>}

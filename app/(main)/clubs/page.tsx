@@ -15,6 +15,7 @@ type ClubRow = {
   category: string;
   description: string;
   logo_url: string | null;
+  membership_fee: number;
   campuses: { name: string }[] | null;
 };
 
@@ -35,9 +36,15 @@ export type ClubBadge = {
 type Club = ClubRow & {
   member_count: number;
   membership_status?: MembershipRow['status'];
+  membership_application_status?: 'pending_treasurer' | 'payment_approved' | 'more_info' | 'pending_admin';
   is_manager: boolean;
   is_club_admin: boolean;
   next_event_date: string | null;
+};
+
+type MembershipApplicationRow = {
+  organization_id: string;
+  status: 'pending_treasurer' | 'payment_approved' | 'more_info' | 'pending_admin';
 };
 
 type ClubApplication = {
@@ -116,7 +123,6 @@ export default function ClubsPage() {
   const [authorityConfirmed, setAuthorityConfirmed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [busyRequest, setBusyRequest] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const loadGeneration = useRef(0);
@@ -127,7 +133,7 @@ export default function ClubsPage() {
       supabase.from('campuses').select('id').eq('slug', 'kabarak-university').single(),
       supabase
         .from('organizations')
-        .select('id, name, slug, category, description, logo_url, campuses(name)')
+        .select('id, name, slug, category, description, logo_url, membership_fee, campuses(name)')
         .eq('status', 'active')
         .order('name'),
       supabase.rpc('get_public_club_member_counts'),
@@ -150,10 +156,11 @@ export default function ClubsPage() {
     setCampusId(campusResult.data.id);
 
     let membershipRows: MembershipRow[] = [];
+    let membershipApplications: MembershipApplicationRow[] = [];
     let userApplications: ClubApplication[] = [];
 
     if (user) {
-      const [membershipsResult, applicationsResult] = await Promise.all([
+      const [membershipsResult, applicationsResult, membershipApplicationsResult] = await Promise.all([
         supabase
           .from('organization_memberships')
           .select('organization_id, user_id, role, status')
@@ -163,14 +170,21 @@ export default function ClubsPage() {
           .select('id, name, logo_url, status, created_at')
           .eq('applicant_id', user.id)
           .order('created_at', { ascending: false }),
+        supabase
+          .from('club_membership_applications')
+          .select('organization_id, status')
+          .eq('applicant_id', user.id)
+          .in('status', ['pending_treasurer', 'payment_approved', 'more_info', 'pending_admin'])
+          .order('created_at', { ascending: false }),
       ]);
 
       if (generation !== loadGeneration.current) return;
 
-      if (membershipsResult.error || applicationsResult.error) {
+      if (membershipsResult.error || applicationsResult.error || membershipApplicationsResult.error) {
         setError(
           membershipsResult.error?.message ||
             applicationsResult.error?.message ||
+            membershipApplicationsResult.error?.message ||
             'Could not load your club activity.',
         );
         setLoading(false);
@@ -179,6 +193,7 @@ export default function ClubsPage() {
 
       membershipRows = (membershipsResult.data || []) as MembershipRow[];
       userApplications = (applicationsResult.data || []) as ClubApplication[];
+      membershipApplications = (membershipApplicationsResult.data || []) as MembershipApplicationRow[];
     }
 
     const managerClubIds = user
@@ -189,7 +204,16 @@ export default function ClubsPage() {
                 (membership) =>
                   membership.user_id === user.id &&
                   membership.status === 'active' &&
-                  ['club_admin', 'membership_manager'].includes(membership.role),
+                  [
+                    'administrator',
+                    'treasurer',
+                    'secretary',
+                    'manager',
+                    'owner',
+                    'club_admin',
+                    'membership_manager',
+                    'event_manager',
+                  ].includes(membership.role),
               )
               .map((membership) => membership.organization_id),
           ),
@@ -201,7 +225,7 @@ export default function ClubsPage() {
             (membership) =>
               membership.user_id === user.id &&
               membership.status === 'active' &&
-              membership.role === 'club_admin',
+              ['administrator', 'owner', 'club_admin'].includes(membership.role),
           )
           .map((membership) => membership.organization_id)
       : [];
@@ -242,6 +266,9 @@ export default function ClubsPage() {
           (membership) =>
             membership.organization_id === club.id && membership.user_id === user?.id,
         )?.status,
+        membership_application_status: membershipApplications.find(
+          (application) => application.organization_id === club.id,
+        )?.status,
         is_manager: managerClubIds.includes(club.id),
         is_club_admin: adminClubIds.includes(club.id),
         next_event_date: nextEventByClub.get(club.id) ?? null,
@@ -275,28 +302,6 @@ export default function ClubsPage() {
       `${club.name} ${club.category} ${club.description}`.toLowerCase().includes(query),
     );
   }, [clubs, search]);
-
-  const requestToJoin = async (club: Club) => {
-    if (!user) {
-      router.push('/login');
-      return;
-    }
-
-    setBusyRequest(`${club.id}:join`);
-    setError('');
-    setNotice('');
-    const { error: requestError } = await supabase.rpc('request_to_join_organization', {
-      p_organization_id: club.id,
-    });
-
-    if (requestError) {
-      setError(requestError.message);
-    } else {
-      setNotice(`Your request to join ${club.name} was sent to its club leaders.`);
-      await loadData();
-    }
-    setBusyRequest('');
-  };
 
   const submitClubApplication = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -700,23 +705,30 @@ export default function ClubsPage() {
                     <div className="mt-4 flex items-center gap-2 rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">
                       <BadgeCheck className="h-4 w-4" /> Member
                     </div>
+                  ) : club.membership_application_status === 'pending_treasurer' ? (
+                    <div className="mt-4 flex items-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+                      <Clock3 className="h-4 w-4" /> Awaiting payment verification
+                    </div>
+                  ) : club.membership_application_status === 'payment_approved' ||
+                    club.membership_application_status === 'pending_admin' ? (
+                    <div className="mt-4 flex items-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+                      <Clock3 className="h-4 w-4" /> Awaiting administrator review
+                    </div>
+                  ) : club.membership_application_status === 'more_info' ? (
+                    <div className="mt-4 flex items-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+                      <Clock3 className="h-4 w-4" /> Contact the Treasurer for more information
+                    </div>
                   ) : club.membership_status === 'pending' ? (
                     <div className="mt-4 flex items-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
                       <Clock3 className="h-4 w-4" /> Request pending
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => void requestToJoin(club)}
-                      disabled={busyRequest === `${club.id}:join` || authLoading}
-                      className="mt-4 w-full rounded-xl border border-[#0047B3] px-4 py-3 text-sm font-semibold text-[#0047B3] transition hover:bg-blue-50 disabled:opacity-60"
+                    <Link
+                      href={`/clubs/${club.slug}/join`}
+                      className="mt-4 flex w-full items-center justify-center rounded-xl border border-[#0047B3] px-4 py-3 text-sm font-semibold text-[#0047B3] transition hover:bg-blue-50"
                     >
-                      {busyRequest === `${club.id}:join`
-                        ? 'Sending request...'
-                        : club.membership_status === 'rejected'
-                          ? 'Request to join again'
-                          : 'Request to join'}
-                    </button>
+                      Apply to join
+                    </Link>
                   )}
 
                   {(club.is_manager || club.is_club_admin) && (

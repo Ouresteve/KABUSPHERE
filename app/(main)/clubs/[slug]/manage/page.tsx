@@ -13,10 +13,21 @@ import {
 import { supabase } from '@/lib/supabase';
 import { UserName, type UserBadge } from '@/components/UserName';
 import { ClubBadgeManager } from '@/components/ClubBadgeManager';
+import { ClubMembershipQueue } from '@/components/ClubMembershipQueue';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-type ClubRole = 'club_admin' | 'membership_manager' | 'event_manager';
+type ClubRole =
+  | 'platform_admin'
+  | 'administrator'
+  | 'treasurer'
+  | 'secretary'
+  | 'manager'
+  | 'owner'
+  | 'club_admin'
+  | 'membership_manager'
+  | 'event_manager'
+  | 'member';
 
 type ClubInfo = {
   id: string;
@@ -25,6 +36,7 @@ type ClubInfo = {
   category: string;
   description: string;
   logo_url: string | null;
+  membership_fee: number;
 };
 
 type JoinRequest = {
@@ -85,9 +97,16 @@ const categories = [
 ];
 
 const roleFriendly: Record<ClubRole, string> = {
+  platform_admin: 'Platform administrator',
+  administrator: 'Club administrator',
+  treasurer: 'Treasurer',
+  secretary: 'Secretary',
+  manager: 'Club manager',
+  owner: 'Club owner',
   club_admin: 'Club admin',
   membership_manager: 'Membership manager',
   event_manager: 'Event manager',
+  member: 'Member',
 };
 
 // ─── Cloudinary upload ───────────────────────────────────────────────────────
@@ -220,9 +239,15 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
     if (!manageData || activeTab) return;
     const role = manageData.caller_role;
     /* eslint-disable react-hooks/set-state-in-effect */
-    if (role === 'club_admin') {
+    if (role === 'platform_admin' || role === 'administrator' || role === 'owner' || role === 'club_admin') {
       setActiveTab('Overview');
+    } else if (role === 'treasurer') {
+      setActiveTab('Payments');
+    } else if (role === 'secretary') {
+      setActiveTab('Members');
     } else if (role === 'membership_manager') {
+      setActiveTab('Members');
+    } else if (role === 'manager') {
       setActiveTab('Members');
     } else {
       setActiveTab('Events');
@@ -308,8 +333,16 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
     if (!manageData) return [] as string[];
     const role = manageData.caller_role;
     const tabs: string[] = [];
-    if (role === 'club_admin') tabs.push('Overview');
-    if (role === 'club_admin' || role === 'membership_manager') tabs.push('Members');
+    const isAdministrator =
+      role === 'platform_admin' || role === 'administrator' || role === 'owner' || role === 'club_admin';
+    const canReviewApplications =
+      isAdministrator || role === 'membership_manager';
+    if (isAdministrator) tabs.push('Overview');
+    if (canReviewApplications) tabs.push('Applications');
+    if (role === 'treasurer' || role === 'platform_admin') tabs.push('Payments');
+    if (isAdministrator || role === 'membership_manager' || role === 'secretary' || role === 'manager') {
+      tabs.push('Members');
+    }
     if (role === 'club_admin' || role === 'event_manager') tabs.push('Events');
     if (role === 'club_admin' || role === 'event_manager') tabs.push('Announcements');
     if (role === 'club_admin') tabs.push('Badges');
@@ -548,6 +581,13 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
   if (!manageData) return null;
 
   const { club, caller_role, pending_requests, active_members, club_badges } = manageData;
+  const isAdministrator =
+    caller_role === 'platform_admin' ||
+    caller_role === 'administrator' ||
+    caller_role === 'owner' ||
+    caller_role === 'club_admin';
+  const canReviewApplications =
+    isAdministrator || caller_role === 'membership_manager';
 
   // ─── Page ─────────────────────────────────────────────────────────────────
 
@@ -635,7 +675,7 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
         </div>
 
         {/* ── Overview tab ────────────────────────────────────────────── */}
-        {activeTab === 'Overview' && caller_role === 'club_admin' && (
+        {activeTab === 'Overview' && isAdministrator && (
           <section className="space-y-6">
             {/* Stats strip */}
             <div className="grid grid-cols-3 gap-3">
@@ -762,62 +802,82 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
         )}
 
         {/* ── Members tab ─────────────────────────────────────────────── */}
+        {activeTab === 'Applications' && canReviewApplications && (
+          <ClubMembershipQueue organizationId={club.id} kind="admissions" />
+        )}
+
+        {activeTab === 'Payments' &&
+          (caller_role === 'treasurer' || caller_role === 'platform_admin') && (
+            <ClubMembershipQueue organizationId={club.id} kind="payments" />
+          )}
+
         {activeTab === 'Members' &&
-          (caller_role === 'club_admin' || caller_role === 'membership_manager') && (
+          (isAdministrator ||
+            caller_role === 'membership_manager' ||
+            caller_role === 'secretary' ||
+            caller_role === 'manager') && (
             <section className="space-y-6">
               {/* Pending requests */}
-              <div className="rounded-2xl bg-white p-5 shadow-sm">
-                <h2 className="font-bold">Pending requests</h2>
-                {pending_requests.length === 0 ? (
-                  <p className="mt-3 text-sm text-gray-500">No pending membership requests.</p>
+              {(isAdministrator || caller_role === 'membership_manager') &&
+                (club.membership_fee > 0 ? (
+                  <div className="rounded-2xl bg-amber-50 p-5 text-sm text-amber-800">
+                    Paid-club applications must be handled in the Payments and Applications queues.
+                    Legacy join requests cannot be admitted for this club.
+                  </div>
                 ) : (
-                  <ul className="mt-3 divide-y">
-                    {pending_requests.map((req) => (
-                      <li
-                        key={req.user_id}
-                        className="flex flex-wrap items-center justify-between gap-3 py-3"
-                      >
-                        <div>
-                          <UserName name={req.full_name} badges={req.badges} />
-                          <p className="mt-0.5 text-xs text-gray-500">
-                            {new Date(req.requested_at).toLocaleDateString('en-KE', {
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric',
-                            })}
-                          </p>
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            disabled={
-                              busyKey === `${req.user_id}:approve` ||
-                              busyKey === `${req.user_id}:decline`
-                            }
-                            onClick={() => void handleReviewRequest(req.user_id, true)}
-                            className="inline-flex items-center gap-1 rounded-xl bg-green-600 px-3 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+                  <div className="rounded-2xl bg-white p-5 shadow-sm">
+                    <h2 className="font-bold">Pending requests</h2>
+                    {pending_requests.length === 0 ? (
+                      <p className="mt-3 text-sm text-gray-500">No pending membership requests.</p>
+                    ) : (
+                      <ul className="mt-3 divide-y">
+                        {pending_requests.map((req) => (
+                          <li
+                            key={req.user_id}
+                            className="flex flex-wrap items-center justify-between gap-3 py-3"
                           >
-                            <Check className="h-4 w-4" />
-                            {busyKey === `${req.user_id}:approve` ? 'Approving...' : 'Approve'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={
-                              busyKey === `${req.user_id}:approve` ||
-                              busyKey === `${req.user_id}:decline`
-                            }
-                            onClick={() => void handleReviewRequest(req.user_id, false)}
-                            className="inline-flex items-center gap-1 rounded-xl border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
-                          >
-                            <X className="h-4 w-4" />
-                            {busyKey === `${req.user_id}:decline` ? 'Declining...' : 'Decline'}
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+                            <div>
+                              <UserName name={req.full_name} badges={req.badges} />
+                              <p className="mt-0.5 text-xs text-gray-500">
+                                {new Date(req.requested_at).toLocaleDateString('en-KE', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })}
+                              </p>
+                            </div>
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                disabled={
+                                  busyKey === `${req.user_id}:approve` ||
+                                  busyKey === `${req.user_id}:decline`
+                                }
+                                onClick={() => void handleReviewRequest(req.user_id, true)}
+                                className="inline-flex items-center gap-1 rounded-xl bg-green-600 px-3 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+                              >
+                                <Check className="h-4 w-4" />
+                                {busyKey === `${req.user_id}:approve` ? 'Approving...' : 'Approve'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  busyKey === `${req.user_id}:approve` ||
+                                  busyKey === `${req.user_id}:decline`
+                                }
+                                onClick={() => void handleReviewRequest(req.user_id, false)}
+                                className="inline-flex items-center gap-1 rounded-xl border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                              >
+                                <X className="h-4 w-4" />
+                                {busyKey === `${req.user_id}:decline` ? 'Declining...' : 'Decline'}
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))}
 
               {/* Active members */}
               <div className="rounded-2xl bg-white p-5 shadow-sm">
@@ -837,7 +897,7 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
                             {roleFriendly[member.role] ?? member.role}
                           </span>
                         </div>
-                        {caller_role === 'club_admin' && (
+                        {isAdministrator && member.role === 'member' && (
                           <button
                             type="button"
                             disabled={busyKey === `${member.user_id}:remove`}
