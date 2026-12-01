@@ -13,7 +13,7 @@ KABUSPHERE (KABUSphere) is a campus social network and marketplace built for the
 ## Features
 
 - **Marketplace** – Browse and list items for sale within the campus community
-- **Clubs** – Discover approved clubs, submit membership applications, verify fees, review admissions, and manage club details and badges
+- **Clubs** – Discover approved clubs, apply for membership, use a protected member portal for announcements, events, and badges, and manage clubs through role-based tools
 - **Chat** – Direct messaging between users
 - **Campus Feed** – Stay connected with the Kabarak community
 - **Profiles & Onboarding** – Personalized profiles with opt-in school badges and awarded club badges
