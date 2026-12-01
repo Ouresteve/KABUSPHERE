@@ -7,11 +7,13 @@ export type UserBadge = {
     name: string;
     color: string;
     kind: 'school' | 'club';
+    image_url?: string | null;
   } | {
     id?: string;
     name: string;
     color: string;
     kind: 'school' | 'club';
+    image_url?: string | null;
   }[] | null;
 };
 
@@ -48,7 +50,12 @@ export function UserName({
               title={badge.kind === 'school' ? `School badge: ${badge.name}` : `Club badge: ${badge.name}`}
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold leading-4 ${badgeColors[badge.color] || badgeColors.blue}`}
             >
-              <BadgeCheck aria-hidden="true" className="h-3 w-3" />
+              {badge.image_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={badge.image_url} alt="" className="h-3.5 w-3.5 rounded-full object-cover" />
+              ) : (
+                <BadgeCheck aria-hidden="true" className="h-3 w-3" />
+              )}
               {badge.name}
             </span>
           );

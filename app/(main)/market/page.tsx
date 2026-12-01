@@ -46,7 +46,7 @@ export default function MarketPage() {
             avatar_url,
             user_badges!user_badges_user_id_fkey(
               is_visible,
-              badge:organization_badges!user_badges_badge_id_fkey(id, name, color, kind)
+              badge:organization_badges!user_badges_badge_id_fkey(id, name, color, kind, image_url)
             )
           ),
           product_images(image_url, display_order)

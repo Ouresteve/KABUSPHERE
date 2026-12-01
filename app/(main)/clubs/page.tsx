@@ -6,6 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, BadgeCheck, Building2, Clock3, ImagePlus, Plus, Search, Users, X } from 'lucide-react';
 import { ClubLoadingState } from '@/components/ClubLoadingState';
+import { isPresidentialAwardScheme } from '@/lib/club-utils';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 
@@ -118,6 +119,9 @@ export default function ClubsPage() {
   const [search, setSearch] = useState('');
   const [showApplicationForm, setShowApplicationForm] = useState(false);
   const [clubName, setClubName] = useState('');
+  const [membershipFeeRequired, setMembershipFeeRequired] = useState(false);
+  const [membershipFee, setMembershipFee] = useState('');
+  const [paymentInstructions, setPaymentInstructions] = useState('');
   const [category, setCategory] = useState(categories[0]);
   const [description, setDescription] = useState('');
   const [clubLogo, setClubLogo] = useState<{ file: File; preview: string } | null>(null);
@@ -161,7 +165,7 @@ export default function ClubsPage() {
     let userApplications: ClubApplication[] = [];
 
     if (user) {
-      const [membershipsResult, applicationsResult, membershipApplicationsResult] = await Promise.all([
+      const [membershipsResult, applicationsResult, membershipApplicationsResult, profileResult] = await Promise.all([
         supabase
           .from('organization_memberships')
           .select('organization_id, user_id, role, status')
@@ -177,6 +181,7 @@ export default function ClubsPage() {
           .eq('applicant_id', user.id)
           .in('status', ['pending_treasurer', 'payment_approved', 'more_info', 'pending_admin'])
           .order('created_at', { ascending: false }),
+        supabase.from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
       ]);
 
       if (generation !== loadGeneration.current) return;
@@ -195,6 +200,12 @@ export default function ClubsPage() {
       membershipRows = (membershipsResult.data || []) as MembershipRow[];
       userApplications = (applicationsResult.data || []) as ClubApplication[];
       membershipApplications = (membershipApplicationsResult.data || []) as MembershipApplicationRow[];
+      const profileName =
+        profileResult.data?.full_name ||
+        user.user_metadata?.full_name ||
+        user.user_metadata?.name ||
+        '';
+      setApplicantName((current) => current || String(profileName));
     }
 
     const managerClubIds = user
@@ -315,6 +326,19 @@ export default function ClubsPage() {
       return;
     }
 
+    const isPasClub = isPresidentialAwardScheme(clubName);
+    const feeRequired = isPasClub || membershipFeeRequired;
+    const fee = feeRequired ? Number(membershipFee) : 0;
+    const instructions = feeRequired ? paymentInstructions.trim() : '';
+    if (feeRequired && (!Number.isFinite(fee) || fee <= 0)) {
+      setError('Enter a valid positive membership fee.');
+      return;
+    }
+    if (feeRequired && instructions.length < 5) {
+      setError('Add payment instructions so members know how to pay.');
+      return;
+    }
+
     setSubmitting(true);
     setError('');
     setNotice('');
@@ -341,6 +365,8 @@ export default function ClubsPage() {
         name: clubName.trim(),
         category,
         description: description.trim(),
+        membership_fee: fee,
+        payment_instructions: instructions,
       });
 
     if (applicationError) {
@@ -351,6 +377,9 @@ export default function ClubsPage() {
       setClubName('');
       setCategory(categories[0]);
       setDescription('');
+      setMembershipFeeRequired(false);
+      setMembershipFee('');
+      setPaymentInstructions('');
       setAuthorityConfirmed(false);
       setClubLogo(null);
       await loadData();
@@ -361,6 +390,7 @@ export default function ClubsPage() {
   const hasPendingApplication = applications.some(
     (application) => application.status === 'pending',
   );
+  const isPasClub = isPresidentialAwardScheme(clubName);
 
   return (
     <main className="min-h-screen bg-[#F8FAFC] pb-24 text-[#001533]">
@@ -447,7 +477,13 @@ export default function ClubsPage() {
                   minLength={2}
                   maxLength={100}
                   value={clubName}
-                  onChange={(event) => setClubName(event.target.value)}
+                  onChange={(event) => {
+                    const name = event.target.value;
+                    setClubName(name);
+                    if (isPresidentialAwardScheme(name) && !membershipFee) {
+                      setMembershipFee('500');
+                    }
+                  }}
                   className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 text-base text-[#001533] outline-none focus:border-[#0047B3]"
                   placeholder="e.g. President's Award"
                 />
@@ -464,6 +500,51 @@ export default function ClubsPage() {
                   ))}
                 </select>
               </label>
+              {isPasClub ? (
+                <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900 sm:col-span-2">
+                  A Presidential Award Scheme club must have a registration fee. The club administrator can
+                  change the amount and payment instructions after approval.
+                </div>
+              ) : (
+                <label className="flex items-center gap-3 text-sm font-medium text-gray-700 sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={membershipFeeRequired}
+                    onChange={(event) => setMembershipFeeRequired(event.target.checked)}
+                    className="h-4 w-4 accent-[#0047B3]"
+                  />
+                  Require a membership fee
+                </label>
+              )}
+              {(membershipFeeRequired || isPasClub) && (
+                <>
+                  <label className="text-sm font-medium text-gray-700">
+                    {isPasClub ? 'Registration fee (KSh)' : 'Membership fee (KSh)'}
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      required
+                      value={membershipFee}
+                      onChange={(event) => setMembershipFee(event.target.value)}
+                      className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 text-base text-[#001533] outline-none focus:border-[#0047B3]"
+                    />
+                  </label>
+                  <label className="text-sm font-medium text-gray-700">
+                    Payment instructions
+                    <textarea
+                      required
+                      minLength={5}
+                      maxLength={1000}
+                      rows={3}
+                      value={paymentInstructions}
+                      onChange={(event) => setPaymentInstructions(event.target.value)}
+                      className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 text-base text-[#001533] outline-none focus:border-[#0047B3]"
+                      placeholder="Explain how members should pay and where to send the payment."
+                    />
+                  </label>
+                </>
+              )}
               <label className="text-sm font-medium text-gray-700 sm:col-span-2">
                 Your name (club contact)
                 <input

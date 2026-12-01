@@ -8,6 +8,7 @@ import { ClubLoadingState } from '@/components/ClubLoadingState';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { clubThemeFromOrg, clubThemeStyle } from '@/lib/club-theme';
+import { isPresidentialAwardScheme } from '@/lib/club-utils';
 import type { OrganizationPublic } from '@/lib/club-types';
 
 export default function ClubJoinPage() {
@@ -19,6 +20,7 @@ export default function ClubJoinPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [profileNotice, setProfileNotice] = useState('');
   const [done, setDone] = useState(false);
 
   const [fullName, setFullName] = useState('');
@@ -58,7 +60,9 @@ export default function ClubJoinPage() {
       } else {
         setOrg(data as OrganizationPublic);
         const fee = Number(data.membership_fee || 0);
-        if (fee > 0) setAmountClaimed(String(fee));
+        if (fee > 0) {
+          setAmountClaimed(String(fee));
+        }
       }
       setLoading(false);
     };
@@ -70,18 +74,29 @@ export default function ClubJoinPage() {
     if (!user) return;
 
     const prefill = async () => {
-      const { data } = await supabase
+      const { data, error: profileError } = await supabase
         .from('profiles')
         .select('full_name, student_id, course, year, whatsapp_number')
         .eq('id', user.id)
         .maybeSingle();
 
-      if (data?.full_name) setFullName(data.full_name);
-      if (data?.student_id) setStudentId(data.student_id);
-      if (data?.course) setCourse(data.course);
-      if (data?.year) setYearOfStudy(data.year);
-      if (data?.whatsapp_number) setPhone(data.whatsapp_number);
-      if (user.email) setEmail(user.email);
+      if (profileError) {
+        setProfileNotice('Some saved details could not be loaded. You can enter them below.');
+      }
+
+      const metadata = user.user_metadata;
+      setFullName((current) =>
+        current ||
+        data?.full_name ||
+        String(metadata?.full_name || metadata?.name || user.email?.split('@')[0] || ''),
+      );
+      setEmail((current) => current || user.email || '');
+      setStudentId((current) => current || data?.student_id || String(metadata?.student_id || ''));
+      setCourse((current) => current || data?.course || String(metadata?.course || ''));
+      setYearOfStudy((current) => current || data?.year || String(metadata?.year || ''));
+      setPhone((current) =>
+        current || data?.whatsapp_number || String(metadata?.phone || metadata?.whatsapp_number || ''),
+      );
     };
 
     prefill();
@@ -89,6 +104,7 @@ export default function ClubJoinPage() {
 
   const theme = useMemo(() => clubThemeFromOrg(org || {}), [org]);
   const feeRequired = Number(org?.membership_fee || 0) > 0;
+  const isPasClub = isPresidentialAwardScheme(org?.name);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -233,7 +249,8 @@ export default function ClubJoinPage() {
             <p className="text-sm font-semibold text-gray-900">Payment details</p>
             {feeRequired ? (
               <p className="mt-1 text-sm text-gray-600">
-                Expected fee: KSh {Number(org.membership_fee).toLocaleString()}
+                {isPasClub ? 'Required registration fee' : 'Expected membership fee'}: KSh{' '}
+                {Number(org.membership_fee).toLocaleString()}
               </p>
             ) : (
               <p className="mt-1 text-sm text-gray-600">No membership payment is required.</p>
@@ -262,6 +279,9 @@ export default function ClubJoinPage() {
           )}
           <Field label="Notes" value={notes} onChange={setNotes} textarea />
 
+          {profileNotice && (
+            <p role="status" className="text-sm text-amber-800">{profileNotice}</p>
+          )}
           {error && <p className="text-sm font-medium text-red-600">{error}</p>}
 
           <button
@@ -286,6 +306,7 @@ function Field({
   required,
   placeholder,
   textarea,
+  readOnly = false,
 }: {
   label: string;
   value: string;
@@ -294,6 +315,7 @@ function Field({
   required?: boolean;
   placeholder?: string;
   textarea?: boolean;
+  readOnly?: boolean;
 }) {
   const className =
     'mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-[#0047B3]';
@@ -317,6 +339,7 @@ function Field({
           onChange={(e) => onChange(e.target.value)}
           required={required}
           placeholder={placeholder}
+          readOnly={readOnly}
         />
       )}
     </label>

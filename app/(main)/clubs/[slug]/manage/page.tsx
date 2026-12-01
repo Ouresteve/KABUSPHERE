@@ -16,6 +16,7 @@ import { ClubLoadingState } from '@/components/ClubLoadingState';
 import { UserName, type UserBadge } from '@/components/UserName';
 import { ClubBadgeManager } from '@/components/ClubBadgeManager';
 import { ClubMembershipQueue } from '@/components/ClubMembershipQueue';
+import { isPresidentialAwardScheme } from '@/lib/club-utils';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -169,6 +170,8 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
   const [editName, setEditName] = useState('');
   const [editCategory, setEditCategory] = useState(categories[0]);
   const [editDescription, setEditDescription] = useState('');
+  const [editMembershipFee, setEditMembershipFee] = useState('0');
+  const [editPaymentInstructions, setEditPaymentInstructions] = useState('');
   const [editLogoFile, setEditLogoFile] = useState<File | null>(null);
   const [editLogoPreview, setEditLogoPreview] = useState<string | null>(null);
 
@@ -214,10 +217,22 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
     }
 
     const md = data as ManageData;
+    const { data: paymentSettings, error: paymentSettingsError } = await supabase
+      .from('organizations')
+      .select('payment_instructions')
+      .eq('id', md.club.id)
+      .maybeSingle();
+
     setManageData(md);
     setEditName(md.club.name);
     setEditCategory(md.club.category);
     setEditDescription(md.club.description);
+    setEditMembershipFee(String(md.club.membership_fee ?? 0));
+    if (paymentSettingsError) {
+      setError(paymentSettingsError.message);
+    } else {
+      setEditPaymentInstructions(paymentSettings?.payment_instructions || '');
+    }
     setPageLoading(false);
   };
 
@@ -226,7 +241,19 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
       p_slug: params.slug,
     });
     if (!rpcError && data) {
-      setManageData(data as ManageData);
+      const md = data as ManageData;
+      const { data: paymentSettings, error: paymentSettingsError } = await supabase
+        .from('organizations')
+        .select('payment_instructions')
+        .eq('id', md.club.id)
+        .maybeSingle();
+      if (paymentSettingsError) {
+        setError(paymentSettingsError.message);
+        return;
+      }
+      setManageData(md);
+      setEditMembershipFee(String(md.club.membership_fee ?? 0));
+      setEditPaymentInstructions(paymentSettings?.payment_instructions || '');
     }
   };
 
@@ -387,6 +414,44 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
       setError(updateError.message);
     } else {
       setNotice('Club details updated.');
+      await refreshManageData();
+    }
+    setBusyKey('');
+  };
+
+  const handleSavePaymentSettings = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!manageData) return;
+
+    const isPasClub = isPresidentialAwardScheme(manageData.club.name);
+    const fee = Number(editMembershipFee);
+    const instructions = editPaymentInstructions.trim();
+    if (!Number.isFinite(fee) || fee < 0) {
+      setError('Enter a valid membership fee of zero or more.');
+      return;
+    }
+    if (isPasClub && fee <= 0) {
+      setError('A Presidential Award Scheme club must have a positive registration fee.');
+      return;
+    }
+    if (fee > 0 && instructions.length < 5) {
+      setError('Add payment instructions so members know how to pay.');
+      return;
+    }
+
+    setBusyKey('save-payment-settings');
+    setError('');
+    setNotice('');
+    const { error: paymentSettingsError } = await supabase.rpc('update_organization_payment_settings', {
+      p_organization_id: manageData.club.id,
+      p_membership_fee: fee,
+      p_payment_instructions: instructions,
+    });
+
+    if (paymentSettingsError) {
+      setError(paymentSettingsError.message);
+    } else {
+      setNotice('Membership payment settings updated.');
       await refreshManageData();
     }
     setBusyKey('');
@@ -796,6 +861,55 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
                     className="rounded-xl bg-[#0047B3] px-5 py-3 font-semibold text-white hover:bg-[#003B99] disabled:opacity-60"
                   >
                     {busyKey === 'save-details' ? 'Saving...' : 'Save changes'}
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div className="rounded-2xl bg-white p-5 shadow-sm">
+              <h2 className="font-bold">Membership payment settings</h2>
+              <p className="mt-1 text-sm text-gray-600">
+                These details are shown to members when they apply. Fee-based clubs must provide payment instructions.
+              </p>
+              <form onSubmit={(e) => void handleSavePaymentSettings(e)} className="mt-4 grid gap-4 sm:grid-cols-2">
+                <label className="text-sm font-medium text-gray-700">
+                  {isPresidentialAwardScheme(club.name) ? 'PA registration fee (KSh)' : 'Membership fee (KSh)'}
+                  <input
+                    type="number"
+                    min={isPresidentialAwardScheme(club.name) ? '1' : '0'}
+                    step="1"
+                    required
+                    value={editMembershipFee}
+                    onChange={(e) => setEditMembershipFee(e.target.value)}
+                    className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 text-base text-[#001533] outline-none focus:border-[#0047B3]"
+                  />
+                </label>
+
+                <label className="text-sm font-medium text-gray-700 sm:col-span-2">
+                  Payment instructions
+                  <textarea
+                    rows={3}
+                    maxLength={1000}
+                    required={Number(editMembershipFee) > 0 || isPresidentialAwardScheme(club.name)}
+                    value={editPaymentInstructions}
+                    onChange={(e) => setEditPaymentInstructions(e.target.value)}
+                    placeholder="Explain how members should pay and submit their M-Pesa transaction code."
+                    className="mt-2 w-full resize-y rounded-xl border border-gray-300 px-4 py-3 text-base text-[#001533] outline-none focus:border-[#0047B3]"
+                  />
+                </label>
+
+                <div className="sm:col-span-2">
+                  {isPresidentialAwardScheme(club.name) && (
+                    <p className="mb-3 text-xs text-amber-800">
+                      A positive PA registration fee is required, but the club administrator can set the amount.
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={busyKey === 'save-payment-settings'}
+                    className="rounded-xl bg-[#0047B3] px-5 py-3 font-semibold text-white hover:bg-[#003B99] disabled:opacity-60"
+                  >
+                    {busyKey === 'save-payment-settings' ? 'Saving...' : 'Save payment settings'}
                   </button>
                 </div>
               </form>

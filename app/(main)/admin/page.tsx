@@ -2,10 +2,11 @@
 
 import Image from 'next/image';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Activity, ArrowLeft, Package, ShieldCheck, Users } from 'lucide-react';
+import { Activity, ArrowLeft, ImagePlus, Package, ShieldCheck, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
+import { isPresidentialAwardScheme } from '@/lib/club-utils';
 
 type AdminStats = { totalUsers: number; onlineUsers: number; totalListings: number; activeListings: number };
 type OnlineAccount = { id: string; full_name: string | null; email: string | null; last_seen_at: string };
@@ -15,6 +16,8 @@ type ClubApplication = {
   logo_url: string | null;
   category: string;
   description: string;
+  membership_fee: number;
+  payment_instructions: string;
   applicant_name: string;
   applicant_email: string;
   authority_confirmed: boolean;
@@ -29,6 +32,7 @@ type SchoolBadge = {
   name: string;
   description: string;
   color: string;
+  image_url: string | null;
   campus_schools: { name: string }[];
   campuses: { name: string }[];
 };
@@ -64,6 +68,38 @@ const clubRoles: { value: ClubRole; label: string }[] = [
   { value: 'member', label: 'Member' },
 ];
 
+async function uploadSchoolBadgeImage(file: File): Promise<{ url: string } | { error: string }> {
+  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+  if (!cloudName || !uploadPreset) {
+    return { error: 'Badge image uploads are not configured. Please contact support.' };
+  }
+
+  const body = new FormData();
+  body.append('file', file);
+  body.append('upload_preset', uploadPreset);
+  body.append('folder', 'kabusphere/school-badges');
+
+  try {
+    const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+      method: 'POST',
+      body,
+    });
+    const result = (await response.json()) as { secure_url?: string; error?: { message?: string } };
+    if (!response.ok) {
+      return { error: result.error?.message || 'The badge image could not be uploaded.' };
+    }
+    if (!result.secure_url?.startsWith(`https://res.cloudinary.com/${cloudName}/image/upload/`)) {
+      return { error: 'Cloudinary returned an invalid badge image URL.' };
+    }
+    return { url: result.secure_url };
+  } catch (uploadError) {
+    return {
+      error: uploadError instanceof Error ? uploadError.message : 'The badge image upload failed.',
+    };
+  }
+}
+
 export default function AdminPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
@@ -83,6 +119,7 @@ export default function AdminPage() {
   const [schoolBadgeError, setSchoolBadgeError] = useState('');
   const [schoolBadgeNotice, setSchoolBadgeNotice] = useState('');
   const [creatingSchoolBadge, setCreatingSchoolBadge] = useState(false);
+  const [schoolBadgeImage, setSchoolBadgeImage] = useState<{ file: File; preview: string } | null>(null);
   const [clubStatusBusy, setClubStatusBusy] = useState('');
   const [selectedClubId, setSelectedClubId] = useState('');
   const [userSearch, setUserSearch] = useState('');
@@ -94,6 +131,11 @@ export default function AdminPage() {
   const [assigningUserId, setAssigningUserId] = useState('');
   const [roleManagementError, setRoleManagementError] = useState('');
   const [roleManagementNotice, setRoleManagementNotice] = useState('');
+
+  useEffect(() => {
+    if (!schoolBadgeImage) return;
+    return () => URL.revokeObjectURL(schoolBadgeImage.preview);
+  }, [schoolBadgeImage]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -115,11 +157,11 @@ export default function AdminPage() {
         supabase.from('products').select('id', { count: 'exact', head: true }),
         supabase.from('products').select('id', { count: 'exact', head: true }).eq('status', 'Active'),
         supabase.rpc('get_online_admin_accounts'),
-        supabase.from('organization_applications').select('id, name, logo_url, category, description, applicant_name, applicant_email, authority_confirmed, created_at, campuses(name)').eq('status', 'pending').order('created_at', { ascending: true }),
+        supabase.from('organization_applications').select('id, name, logo_url, category, description, membership_fee, payment_instructions, applicant_name, applicant_email, authority_confirmed, created_at, campuses(name)').eq('status', 'pending').order('created_at', { ascending: true }),
         supabase.from('organizations').select('id, name, status').order('name'),
         supabase.from('campuses').select('id, name').order('name'),
         supabase.from('campus_schools').select('id, campus_id, name').order('name'),
-        supabase.from('organization_badges').select('id, name, description, color, campus_schools(name), campuses(name)').eq('kind', 'school').eq('is_active', true).order('name'),
+        supabase.from('organization_badges').select('id, name, description, color, image_url, campus_schools(name), campuses(name)').eq('kind', 'school').eq('is_active', true).order('name'),
       ]);
       if (users.error || online.error || listings.error || activeListings.error || onlineAccountsResult.error) setError('Some dashboard metrics could not be loaded. Run the admin online-accounts SQL setup if the account list is unavailable.');
       if (applicationsResult.error) setApplicationsError(applicationsResult.error.message);
@@ -164,7 +206,7 @@ export default function AdminPage() {
 
     const { data, error: refreshError } = await supabase
       .from('organization_applications')
-      .select('id, name, logo_url, category, description, applicant_name, applicant_email, authority_confirmed, created_at, campuses(name)')
+      .select('id, name, logo_url, category, description, membership_fee, payment_instructions, applicant_name, applicant_email, authority_confirmed, created_at, campuses(name)')
       .eq('status', 'pending')
       .order('created_at', { ascending: true });
 
@@ -227,12 +269,24 @@ export default function AdminPage() {
     setCreatingSchoolBadge(true);
     setSchoolBadgeError('');
     setSchoolBadgeNotice('');
+    let imageUrl: string | null = null;
+    if (schoolBadgeImage) {
+      const uploadResult = await uploadSchoolBadgeImage(schoolBadgeImage.file);
+      if ('error' in uploadResult) {
+        setSchoolBadgeError(uploadResult.error);
+        setCreatingSchoolBadge(false);
+        return;
+      }
+      imageUrl = uploadResult.url;
+    }
+
     const { error: createError } = await supabase.rpc('create_school_badge', {
       p_campus_id: selectedCampusId,
       p_school_name: String(formData.get('school_name') || '').trim(),
       p_name: String(formData.get('badge_name') || '').trim(),
       p_description: String(formData.get('badge_description') || '').trim(),
       p_color: String(formData.get('badge_color') || 'blue'),
+      p_image_url: imageUrl,
     });
 
     if (createError) {
@@ -243,15 +297,16 @@ export default function AdminPage() {
 
     const [schoolsResult, badgesResult] = await Promise.all([
       supabase.from('campus_schools').select('id, campus_id, name').order('name'),
-      supabase.from('organization_badges').select('id, name, description, color, campus_schools(name), campuses(name)').eq('kind', 'school').eq('is_active', true).order('name'),
+      supabase.from('organization_badges').select('id, name, description, color, image_url, campus_schools(name), campuses(name)').eq('kind', 'school').eq('is_active', true).order('name'),
     ]);
     if (schoolsResult.error || badgesResult.error) {
       setSchoolBadgeError(schoolsResult.error?.message || badgesResult.error?.message || 'The badge was created, but the list could not be refreshed.');
     } else {
       setSchools((schoolsResult.data || []) as SchoolOption[]);
       setSchoolBadges((badgesResult.data || []) as SchoolBadge[]);
-      setSchoolBadgeNotice('School badge created. Assign verified school affiliation to eligible users below.');
+      setSchoolBadgeNotice('School badge created. Students can select it from their profile.');
       form.reset();
+      setSchoolBadgeImage(null);
     }
     setCreatingSchoolBadge(false);
   };
@@ -356,9 +411,9 @@ export default function AdminPage() {
         {loading ? <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[1, 2, 3, 4].map((item) => <div key={item} className="h-32 animate-pulse rounded-2xl bg-white" />)}</div> : stats && <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><StatCard icon={Users} label="Total users" value={stats.totalUsers} /><StatCard icon={Activity} label="Online now" value={stats.onlineUsers} accent /><StatCard icon={Package} label="Total listings" value={stats.totalListings} /><StatCard icon={ShieldCheck} label="Active listings" value={stats.activeListings} /></div>}
         <section className="mt-8 overflow-hidden rounded-2xl bg-white shadow-sm">
           <div className="border-b px-6 py-5">
-            <h2 className="text-lg font-bold text-[#001533]">School badges and verified affiliations</h2>
+            <h2 className="text-lg font-bold text-[#001533]">School badges</h2>
             <p className="mt-1 text-sm text-gray-500">
-              Create a school badge, then verify users&apos; school affiliation from the account search below. Eligible users can choose whether to display their badge.
+              Create a school badge with its artwork. Students can select one available school badge from their profile; manual school verification is not required.
             </p>
           </div>
           {schoolBadgeError && <p role="alert" className="m-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">{schoolBadgeError}</p>}
@@ -396,6 +451,50 @@ export default function AdminPage() {
                   <option value="rose">Rose</option>
                 </select>
               </label>
+              <div className="sm:col-span-2">
+                <label htmlFor="school-badge-image" className="text-sm font-medium text-gray-700">
+                  Badge image (optional)
+                </label>
+                <div className="mt-2 flex flex-wrap items-center gap-4">
+                  {schoolBadgeImage ? (
+                    <Image
+                      src={schoolBadgeImage.preview}
+                      alt="Selected school badge preview"
+                      width={64}
+                      height={64}
+                      unoptimized
+                      className="h-16 w-16 rounded-xl border object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-blue-50 text-[#0047B3]">
+                      <ImagePlus className="h-6 w-6" />
+                    </div>
+                  )}
+                  <input
+                    id="school-badge-image"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+                        setSchoolBadgeError('Choose a PNG, JPEG, or WebP image for the badge.');
+                        event.target.value = '';
+                        return;
+                      }
+                      if (file.size > 5 * 1024 * 1024) {
+                        setSchoolBadgeError('Badge images must be 5 MB or smaller.');
+                        event.target.value = '';
+                        return;
+                      }
+                      setSchoolBadgeError('');
+                      setSchoolBadgeImage({ file, preview: URL.createObjectURL(file) });
+                    }}
+                    className="block max-w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:font-semibold file:text-[#0047B3]"
+                  />
+                </div>
+                <p className="mt-2 text-xs text-gray-500">PNG, JPEG, or WebP; up to 5 MB.</p>
+              </div>
               <label className="text-sm font-medium text-gray-700 sm:col-span-2">
                 Description (optional)
                 <input name="badge_description" maxLength={200} placeholder="A short explanation shown with the badge" className="mt-2 w-full rounded-xl border border-gray-300 px-3 py-3" />
@@ -409,7 +508,23 @@ export default function AdminPage() {
             <ul className="divide-y border-t px-6">
               {schoolBadges.map((badge) => (
                 <li key={badge.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                  <span className="font-semibold text-[#001533]">{badge.name}</span>
+                  <span className="inline-flex items-center gap-3 font-semibold text-[#001533]">
+                    {badge.image_url ? (
+                      <Image
+                        src={badge.image_url}
+                        alt=""
+                        width={36}
+                        height={36}
+                        unoptimized
+                        className="h-9 w-9 rounded-lg border object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-[#0047B3]">
+                        <ImagePlus className="h-4 w-4" />
+                      </span>
+                    )}
+                    {badge.name}
+                  </span>
                   <span className="text-gray-500">{badge.campus_schools?.[0]?.name} · {badge.campuses?.[0]?.name}</span>
                 </li>
               ))}
@@ -476,6 +591,17 @@ export default function AdminPage() {
                         <h3 className="text-lg font-bold text-[#001533]">{application.name}</h3>
                       </div>
                       <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-gray-600">{application.description}</p>
+                      {application.membership_fee > 0 ? (
+                        <div className="mt-3 rounded-xl bg-blue-50 p-3 text-sm text-blue-900">
+                          <p className="font-semibold">
+                            {isPresidentialAwardScheme(application.name) ? 'Registration fee' : 'Membership fee'}: KSh{' '}
+                            {Number(application.membership_fee).toLocaleString()}
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap">{application.payment_instructions}</p>
+                        </div>
+                      ) : (
+                        <p className="mt-3 text-sm font-medium text-gray-600">No membership fee proposed.</p>
+                      )}
                       <p className="mt-3 text-sm text-gray-700">Contact: <span className="font-semibold">{application.applicant_name}</span> · {application.applicant_email}</p>
                       {application.authority_confirmed && <p className="mt-1 text-xs text-gray-500">Applicant confirmed they are authorized to represent the club.</p>}
                       <time className="mt-1 block text-xs text-gray-400" dateTime={application.created_at}>{new Date(application.created_at).toLocaleString()}</time>
