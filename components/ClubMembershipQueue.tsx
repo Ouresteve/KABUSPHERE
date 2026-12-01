@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { ClubLoadingState } from '@/components/ClubLoadingState';
 
 type QueueKind = 'payments' | 'admissions';
 
@@ -280,10 +281,7 @@ export function ClubMembershipQueue({
         </p>
 
         {loading ? (
-          <div className="mt-4 space-y-3" role="status" aria-label="Loading queue">
-            <div className="h-24 animate-pulse rounded-xl bg-blue-50" />
-            <div className="h-24 animate-pulse rounded-xl bg-blue-50" />
-          </div>
+          <ClubLoadingState compact label="Loading membership queue..." />
         ) : items.length === 0 ? (
           <p className="mt-4 text-sm text-gray-500">
             {kind === 'payments' ? 'No payments need verification.' : 'No applications need an admission decision.'}

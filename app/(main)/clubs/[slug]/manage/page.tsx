@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import Image from 'next/image';
 import {
   ArrowLeft,
@@ -11,6 +12,7 @@ import {
   ImagePlus,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { ClubLoadingState } from '@/components/ClubLoadingState';
 import { UserName, type UserBadge } from '@/components/UserName';
 import { ClubBadgeManager } from '@/components/ClubBadgeManager';
 import { ClubMembershipQueue } from '@/components/ClubMembershipQueue';
@@ -542,15 +544,7 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
   // ─── Loading skeleton ─────────────────────────────────────────────────────
 
   if (pageLoading) {
-    return (
-      <main className="min-h-screen bg-[#F8FAFC] p-6">
-        <div className="mx-auto max-w-3xl space-y-4">
-          <div className="h-14 animate-pulse rounded-2xl bg-blue-50" />
-          <div className="h-32 animate-pulse rounded-2xl bg-slate-200" />
-          <div className="h-32 animate-pulse rounded-2xl bg-slate-200" />
-        </div>
-      </main>
-    );
+    return <ClubLoadingState label="Loading club management..." />;
   }
 
   // ─── Error states ─────────────────────────────────────────────────────────
@@ -596,14 +590,22 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
       {/* Header */}
       <header className="sticky top-0 z-40 border-b bg-white px-4 py-4">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={() => router.push('/clubs')}
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-sm font-semibold text-[#001533] hover:bg-gray-50"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Clubs
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push('/clubs')}
+              className="inline-flex items-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-sm font-semibold text-[#001533] hover:bg-gray-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Clubs
+            </button>
+            <Link
+              href={`/clubs/${club.slug}/portal`}
+              className="rounded-xl border border-[#0047B3] px-3 py-2 text-sm font-semibold text-[#0047B3] hover:bg-blue-50"
+            >
+              Member portal
+            </Link>
+          </div>
 
           <div className="flex min-w-0 flex-1 items-center gap-3">
             {club.logo_url ? (
@@ -923,7 +925,7 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
               <div className="rounded-2xl bg-white p-5 shadow-sm">
                 <h2 className="mb-3 font-bold">Next event</h2>
                 {eventsLoading ? (
-                  <div className="h-16 animate-pulse rounded-xl bg-blue-50" />
+                  <ClubLoadingState compact label="Loading next event..." />
                 ) : nearestUpcoming ? (
                   <div>
                     <p className="font-semibold">{nearestUpcoming.title}</p>
@@ -1042,10 +1044,7 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
               <div className="rounded-2xl bg-white p-5 shadow-sm">
                 <h2 className="font-bold">All events</h2>
                 {eventsLoading ? (
-                  <div className="mt-3 space-y-2">
-                    <div className="h-16 animate-pulse rounded-xl bg-blue-50" />
-                    <div className="h-16 animate-pulse rounded-xl bg-blue-50" />
-                  </div>
+                  <ClubLoadingState compact label="Loading events..." />
                 ) : events.length === 0 ? (
                   <p className="mt-3 text-sm text-gray-500">No events yet.</p>
                 ) : (
@@ -1148,10 +1147,7 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
             <div className="rounded-2xl bg-white p-5 shadow-sm">
               <h2 className="font-bold">All announcements</h2>
               {announcementsLoading ? (
-                <div className="mt-3 space-y-2">
-                  <div className="h-16 animate-pulse rounded-xl bg-blue-50" />
-                  <div className="h-16 animate-pulse rounded-xl bg-blue-50" />
-                </div>
+                <ClubLoadingState compact label="Loading announcements..." />
               ) : announcements.length === 0 ? (
                 <p className="mt-3 text-sm text-gray-500">No announcements yet.</p>
               ) : (

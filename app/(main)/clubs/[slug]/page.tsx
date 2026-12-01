@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Calendar, MapPin, Users, ArrowLeft } from 'lucide-react';
+import { Calendar, MapPin, Users, ArrowLeft, ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { clubThemeFromOrg, clubThemeStyle } from '@/lib/club-theme';
+import { ClubLoadingState } from '@/components/ClubLoadingState';
 import type {
   OrganizationPublic,
   ClubEventPublic,
@@ -17,21 +18,26 @@ import type {
 export default function ClubPublicPage() {
   const params = useParams();
   const slug = String(params?.slug || '');
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   const [org, setOrg] = useState<OrganizationPublic | null>(null);
   const [events, setEvents] = useState<ClubEventPublic[]>([]);
   const [announcements, setAnnouncements] = useState<ClubAnnouncementPublic[]>([]);
   const [memberCount, setMemberCount] = useState<number | null>(null);
+  const [membership, setMembership] = useState<{ status: string; role: string } | null>(null);
+  const [membershipError, setMembershipError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!slug) return;
+    if (!slug || authLoading) return;
 
+    let active = true;
     const load = async () => {
       setLoading(true);
       setError(null);
+      setMembership(null);
+      setMembershipError('');
 
       const { data: orgData, error: orgErr } = await supabase
         .from('organizations')
@@ -46,12 +52,14 @@ export default function ClubPublicPage() {
         .maybeSingle();
 
       if (orgErr || !orgData) {
+        if (!active) return;
         setError('This club was not found or is not public yet.');
         setOrg(null);
         setLoading(false);
         return;
       }
 
+      if (!active) return;
       const organization = orgData as OrganizationPublic;
       setOrg(organization);
 
@@ -80,14 +88,35 @@ export default function ClubPublicPage() {
           .eq('status', 'active'),
       ]);
 
+      if (!active) return;
       setEvents((eventData || []) as ClubEventPublic[]);
       setAnnouncements((annData || []) as ClubAnnouncementPublic[]);
       setMemberCount(typeof count === 'number' ? count : null);
+
+      if (user) {
+        const { data: membershipData, error: membershipQueryError } = await supabase
+          .from('organization_memberships')
+          .select('status, role')
+          .eq('organization_id', organization.id)
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+        if (!active) return;
+        if (membershipQueryError) {
+          setMembershipError('We could not confirm your membership. Refresh this page to try again.');
+        } else {
+          setMembership(membershipData);
+        }
+      }
+
       setLoading(false);
     };
 
-    load();
-  }, [slug]);
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [authLoading, slug, user]);
 
   const theme = useMemo(() => clubThemeFromOrg(org || {}), [org]);
   const leadership: ClubLeadership[] = Array.isArray(org?.leadership_json)
@@ -95,11 +124,7 @@ export default function ClubPublicPage() {
     : [];
 
   if (loading) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center text-gray-500">
-        Loading club…
-      </div>
-    );
+    return <ClubLoadingState label="Loading club..." />;
   }
 
   if (error || !org) {
@@ -214,7 +239,23 @@ export default function ClubPublicPage() {
             </div>
           )}
           <div className="mt-6">
-            {user ? (
+            {membershipError ? (
+              <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+                {membershipError}
+              </p>
+            ) : membership?.status === 'active' ? (
+              <Link
+                href={`/clubs/${org.slug}/portal`}
+                className="inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white"
+                style={{ backgroundColor: 'var(--club-primary)' }}
+              >
+                Open member portal <ArrowRight className="h-4 w-4" />
+              </Link>
+            ) : membership?.status === 'pending' ? (
+              <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm font-medium text-amber-900">
+                Your membership request is awaiting club review.
+              </p>
+            ) : user ? (
               <Link
                 href={`/clubs/${org.slug}/join`}
                 className="inline-flex rounded-xl px-5 py-3 text-sm font-semibold text-white"

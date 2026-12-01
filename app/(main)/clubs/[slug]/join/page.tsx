@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
+import { ClubLoadingState } from '@/components/ClubLoadingState';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { clubThemeFromOrg, clubThemeStyle } from '@/lib/club-theme';
@@ -149,11 +150,7 @@ export default function ClubJoinPage() {
   };
 
   if (authLoading || loading) {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center text-gray-500">
-        Loading…
-      </div>
-    );
+    return <ClubLoadingState label="Loading membership application..." />;
   }
 
   if (!user) {
