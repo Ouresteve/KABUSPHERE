@@ -13,7 +13,7 @@ KABUSPHERE (KABUSphere) is a campus social network and marketplace built for the
 ## Features
 
 - **Marketplace** – Browse and list items for sale within the campus community
-- **Clubs** – Discover approved clubs, request membership, apply to add a club, and manage club details and badges
+- **Clubs** – Discover approved clubs, submit membership applications, verify fees, review admissions, and manage club details and badges
 - **Chat** – Direct messaging between users
 - **Campus Feed** – Stay connected with the Kabarak community
 - **Profiles & Onboarding** – Personalized profiles with opt-in school badges and awarded club badges
@@ -133,7 +133,7 @@ The project is configured for easy deployment on **Vercel**.
 1. Push your code to GitHub
 2. Import the repository in [Vercel](https://vercel.com)
 3. Add the environment variables
-4. Run the migrations in `supabase/migrations` in timestamp order in the Supabase SQL Editor. The club management and badges migration depends on the clubs directory migration.
+4. Run the migrations in `supabase/migrations` in timestamp order in the Supabase SQL Editor. The PAS workflow migration (`20261127030000_pas_membership_workflow.sql`) depends on the Phase A club application and payment tables already existing in Supabase; those tables were initially added outside this repository's migration history.
 5. In the Admin Console, create school badges and assign verified school affiliations to users. Club admins can edit their club details and award club badges; platform admins can suspend and reactivate clubs.
 6. Deploy
 
