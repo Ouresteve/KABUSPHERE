@@ -571,6 +571,7 @@ export default function HomePage() {
                     <UserName
                       name={post.profiles?.full_name || 'Kabarak student'}
                       badges={post.profiles?.user_badges}
+                      profileId={post.user_id}
                       nameClassName="font-bold text-[#0047B3]"
                     />
                   )}
@@ -721,6 +722,7 @@ export default function HomePage() {
                         <UserName
                           name={comment.profiles?.full_name || 'Kabarak student'}
                           badges={comment.profiles?.user_badges}
+                          profileId={comment.user_id}
                           nameClassName="text-sm font-semibold text-[#001533]"
                         />
                         {user?.id === comment.user_id && (

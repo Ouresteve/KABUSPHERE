@@ -266,6 +266,7 @@ export default function MarketPage() {
                       <UserName
                         name={product.profiles?.full_name || 'Kabarak seller'}
                         badges={product.profiles?.user_badges}
+                        profileId={product.seller_id}
                         className="min-w-0 truncate"
                         nameClassName="truncate"
                       />
@@ -301,7 +302,7 @@ export default function MarketPage() {
                 <div className="flex items-start justify-between gap-4"><div><p className="text-sm font-semibold uppercase tracking-wider text-[#0047B3]">{selectedProduct.category}</p><h2 id="product-detail-title" className="mt-2 text-2xl font-bold text-[#001533] lg:text-3xl">{selectedProduct.title}</h2></div><p className="shrink-0 text-xl font-bold text-[#0047B3]">KSh {Number(selectedProduct.price).toLocaleString()}</p></div>
                 <div className="mt-5 flex flex-wrap gap-2"><span className="rounded-full bg-gray-100 px-3 py-1 text-sm font-medium text-gray-700">{selectedProduct.condition}</span>{selectedProduct.location && <span className="rounded-full bg-gray-100 px-3 py-1 text-sm font-medium text-gray-700">{selectedProduct.location}</span>}</div>
                 <p className="mt-6 whitespace-pre-wrap leading-relaxed text-gray-600">{selectedProduct.description}</p>
-                <div className="mt-6 flex items-center gap-3 border-t pt-5 text-sm text-gray-600">{selectedProduct.profiles?.avatar_url ? <img src={selectedProduct.profiles.avatar_url} alt="" className="h-9 w-9 rounded-full object-cover" /> : <User className="h-8 w-8" />}<span className="inline-flex flex-wrap items-center gap-1">Listed by <UserName name={selectedProduct.profiles?.full_name || 'Kabarak seller'} badges={selectedProduct.profiles?.user_badges} nameClassName="font-semibold text-[#001533]" /></span></div>
+                <div className="mt-6 flex items-center gap-3 border-t pt-5 text-sm text-gray-600">{selectedProduct.profiles?.avatar_url ? <img src={selectedProduct.profiles.avatar_url} alt="" className="h-9 w-9 rounded-full object-cover" /> : <User className="h-8 w-8" />}<span className="inline-flex flex-wrap items-center gap-1">Listed by <UserName name={selectedProduct.profiles?.full_name || 'Kabarak seller'} badges={selectedProduct.profiles?.user_badges} profileId={selectedProduct.seller_id} nameClassName="font-semibold text-[#001533]" /></span></div>
                 {getWhatsAppUrl(selectedProduct) ? <a href={getWhatsAppUrl(selectedProduct) || '#'} target="_blank" rel="noreferrer" className="mt-auto flex items-center justify-center gap-2 rounded-xl bg-[#16A34A] py-3.5 font-semibold text-white hover:bg-[#15803D]"><MessageCircle className="h-5 w-5" /> Buy on WhatsApp</a> : <p className="mt-auto rounded-xl bg-gray-100 py-3.5 text-center text-sm text-gray-400">Seller contact unavailable</p>}
               </div>
             </div>

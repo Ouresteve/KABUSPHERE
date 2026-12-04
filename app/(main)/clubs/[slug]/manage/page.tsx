@@ -953,7 +953,7 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
                             className="flex flex-wrap items-center justify-between gap-3 py-3"
                           >
                             <div>
-                              <UserName name={req.full_name} badges={req.badges} />
+                              <UserName name={req.full_name} badges={req.badges} profileId={req.user_id} />
                               <p className="mt-0.5 text-xs text-gray-500">
                                 {new Date(req.requested_at).toLocaleDateString('en-KE', {
                                   day: 'numeric',
@@ -1008,7 +1008,7 @@ export default function ClubManagePage({ params }: { params: { slug: string } })
                         className="flex flex-wrap items-center justify-between gap-3 py-3"
                       >
                         <div>
-                          <p className="font-medium">{member.full_name}</p>
+                          <UserName name={member.full_name} profileId={member.user_id} nameClassName="font-medium" />
                           <span className="mt-0.5 inline-block rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-[#0047B3]">
                             {roleFriendly[member.role] ?? member.role}
                           </span>

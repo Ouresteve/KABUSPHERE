@@ -7,6 +7,7 @@ import MarketPage from './market/page';
 import ListProductPage from './market/list/page';
 import ManageListingsPage from './market/manage/page';
 import ProfilePage from './profile/page';
+import MemberProfileView from '@/components/MemberProfileView';
 import CreatePostPage from './create/page';
 import OnboardingPage from './onboarding/page';
 import ClubsPage from './clubs/page';
@@ -117,7 +118,12 @@ export default function MainApp() {
     if (pathname.includes('/clubs')) {
       return <ClubsPage />;
     }
-  
+
+    const memberProfile = pathname.match(/^\/profile\/([^/]+)\/?$/);
+    if (memberProfile) {
+      return <MemberProfileView key={memberProfile[1]} userId={memberProfile[1]} />;
+    }
+
     if (pathname.includes('/profile')) return <ProfilePage />;
     return <MarketPage/>;
   };

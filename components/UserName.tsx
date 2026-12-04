@@ -1,4 +1,5 @@
 import { BadgeCheck } from 'lucide-react';
+import Link from 'next/link';
 
 export type UserBadge = {
   is_visible?: boolean;
@@ -30,14 +31,16 @@ export function UserName({
   badges = [],
   className = '',
   nameClassName = '',
+  profileId,
 }: {
   name: string;
   badges?: UserBadge[];
   className?: string;
   nameClassName?: string;
+  profileId?: string;
 }) {
-  return (
-    <span className={`inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 ${className}`}>
+  const content = (
+    <>
       <span className={nameClassName}>{name}</span>
       {badges
         .filter((entry) => entry.is_visible !== false && entry.badge)
@@ -60,6 +63,21 @@ export function UserName({
             </span>
           );
         })}
-    </span>
+    </>
   );
+
+  const wrapperClassName = `inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 ${className}`;
+  if (profileId) {
+    return (
+      <Link
+        href={`/profile/${profileId}`}
+        aria-label={`View ${name}'s profile`}
+        className={`${wrapperClassName} rounded-sm hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0047B3]`}
+      >
+        {content}
+      </Link>
+    );
+  }
+
+  return <span className={wrapperClassName}>{content}</span>;
 }
