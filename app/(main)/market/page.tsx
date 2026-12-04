@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, SlidersHorizontal, Store, User, Heart, MessageCircle, Plus, X } from 'lucide-react';
+import { Search, SlidersHorizontal, Store, User, Heart, MessageCircle, Plus, Share2, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { UserName, type UserBadge } from '@/components/UserName';
@@ -24,7 +24,7 @@ type Product = {
 
 const categories = ['All', 'Electronics', 'Fashion', 'Books', 'Food', 'Beauty', 'Furniture', 'Services', 'Other'];
 
-export default function MarketPage() {
+export default function MarketPage({ sharedProductId }: { sharedProductId?: string }) {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
@@ -34,9 +34,11 @@ export default function MarketPage() {
   const [activeCategory, setActiveCategory] = useState('All');
   const [showFilters, setShowFilters] = useState(false);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [manualSelectedProduct, setManualSelectedProduct] = useState<Product | null>(null);
   const [showMobileSearch, setShowMobileSearch] = useState(true);
   const previousScrollY = useRef(0);
+  const sharedProduct = sharedProductId ? products.find((product) => product.id === sharedProductId) : null;
+  const selectedProduct = sharedProductId ? sharedProduct || null : manualSelectedProduct;
 
   useEffect(() => {
     const handleScroll = () => {
@@ -132,6 +134,18 @@ export default function MarketPage() {
     const phone = digits.startsWith('254') ? digits : digits.replace(/^0/, '254');
     const message = `Hi, I am interested in your KABUSphere listing: ${product.title}. Is it still available?`;
     return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+  };
+
+  const shareToWhatsApp = (product: Product) => {
+    const listingUrl = new URL(`/market/${product.id}`, window.location.origin).toString();
+    const price = `KSh ${Number(product.price).toLocaleString()}`;
+    const message = `🛍️ ${product.title}\n💰 ${price}\n\nView this listing on KABUSphere:\n${listingUrl}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const closeProductDetails = () => {
+    setManualSelectedProduct(null);
+    if (sharedProductId) router.replace('/market');
   };
 
   const visibleProducts = products.filter((product) => {
@@ -235,7 +249,7 @@ export default function MarketPage() {
               return (
                 <article key={product.id} className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-100 transition hover:-translate-y-0.5 hover:shadow-md">
                   <div className="relative aspect-[4/3] bg-gray-100">
-                    <button type="button" onClick={() => setSelectedProduct(product)} className="block h-full w-full text-left">
+                    <button type="button" onClick={() => setManualSelectedProduct(product)} className="block h-full w-full text-left">
                       {image ? <img src={image} alt={product.title} className="h-full w-full object-cover" /> : <Store className="absolute inset-0 m-auto h-12 w-12 text-gray-300" />}
                     </button>
                     <button onClick={() => toggleFavorite(product.id)} className="absolute right-3 top-3 rounded-full bg-white/90 p-2 shadow-sm" aria-label="Save listing">
@@ -245,12 +259,12 @@ export default function MarketPage() {
                   </div>
                   <div className="p-3 sm:p-5">
                     <div className="block sm:flex sm:items-start sm:justify-between sm:gap-3">
-                      <button type="button" onClick={() => setSelectedProduct(product)} className="line-clamp-2 text-left text-sm font-semibold text-[#001533] hover:text-[#0047B3] sm:text-base">{product.title}</button>
+                      <button type="button" onClick={() => setManualSelectedProduct(product)} className="line-clamp-2 text-left text-sm font-semibold text-[#001533] hover:text-[#0047B3] sm:text-base">{product.title}</button>
                       <p className="mt-1 shrink-0 text-sm font-bold text-[#0047B3] sm:mt-0 sm:text-base">KSh {Number(product.price).toLocaleString()}</p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setSelectedProduct(product)}
+                      onClick={() => setManualSelectedProduct(product)}
                       className="mt-2 block w-full min-w-0 line-clamp-2 text-left text-xs leading-relaxed text-gray-500 sm:text-sm"
                       style={{
                         display: '-webkit-box',
@@ -276,6 +290,14 @@ export default function MarketPage() {
                       <MessageCircle className="h-4 w-4" />
                       {whatsappUrl ? 'Buy on WhatsApp' : 'Seller contact unavailable'}
                     </a>
+                    <button
+                      type="button"
+                      onClick={() => shareToWhatsApp(product)}
+                      className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-green-200 py-2.5 text-[11px] font-semibold text-green-800 transition hover:bg-green-50 sm:py-3 sm:text-sm"
+                    >
+                      <Share2 aria-hidden="true" className="h-4 w-4" />
+                      Share to WhatsApp
+                    </button>
                   </div>
                 </article>
               );
@@ -285,11 +307,11 @@ export default function MarketPage() {
       </main>
 
       {selectedProduct && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#001533]/70 p-4 backdrop-blur-sm" onClick={() => setSelectedProduct(null)}>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#001533]/70 p-4 backdrop-blur-sm" onClick={closeProductDetails}>
           <section role="dialog" aria-modal="true" aria-labelledby="product-detail-title" className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between border-b px-5 py-4 lg:px-8">
               <p className="text-sm font-semibold uppercase tracking-wider text-[#0047B3]">Product details</p>
-              <button type="button" onClick={() => setSelectedProduct(null)} className="rounded-full p-2 text-gray-500 hover:bg-gray-100" aria-label="Close product details"><X className="h-5 w-5" /></button>
+              <button type="button" onClick={closeProductDetails} className="rounded-full p-2 text-gray-500 hover:bg-gray-100" aria-label="Close product details"><X className="h-5 w-5" /></button>
             </div>
             <div className="grid gap-6 p-5 lg:grid-cols-[1.05fr_0.95fr] lg:p-8">
               <div>
@@ -304,6 +326,14 @@ export default function MarketPage() {
                 <p className="mt-6 whitespace-pre-wrap leading-relaxed text-gray-600">{selectedProduct.description}</p>
                 <div className="mt-6 flex items-center gap-3 border-t pt-5 text-sm text-gray-600">{selectedProduct.profiles?.avatar_url ? <img src={selectedProduct.profiles.avatar_url} alt="" className="h-9 w-9 rounded-full object-cover" /> : <User className="h-8 w-8" />}<span className="inline-flex flex-wrap items-center gap-1">Listed by <UserName name={selectedProduct.profiles?.full_name || 'Kabarak seller'} badges={selectedProduct.profiles?.user_badges} profileId={selectedProduct.seller_id} nameClassName="font-semibold text-[#001533]" /></span></div>
                 {getWhatsAppUrl(selectedProduct) ? <a href={getWhatsAppUrl(selectedProduct) || '#'} target="_blank" rel="noreferrer" className="mt-auto flex items-center justify-center gap-2 rounded-xl bg-[#16A34A] py-3.5 font-semibold text-white hover:bg-[#15803D]"><MessageCircle className="h-5 w-5" /> Buy on WhatsApp</a> : <p className="mt-auto rounded-xl bg-gray-100 py-3.5 text-center text-sm text-gray-400">Seller contact unavailable</p>}
+                <button
+                  type="button"
+                  onClick={() => shareToWhatsApp(selectedProduct)}
+                  className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-green-200 py-3.5 font-semibold text-green-800 transition hover:bg-green-50"
+                >
+                  <Share2 aria-hidden="true" className="h-5 w-5" />
+                  Share to WhatsApp
+                </button>
               </div>
             </div>
           </section>

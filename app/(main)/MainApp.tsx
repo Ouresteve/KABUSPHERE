@@ -94,6 +94,10 @@ export default function MainApp() {
       if (pathname.includes('/market/list')) {
         return <ListProductPage />;
       }
+      const marketListing = pathname.match(/^\/market\/([^/]+)\/?$/);
+      if (marketListing) {
+        return <MarketPage sharedProductId={marketListing[1]} />;
+      }
     if (pathname.includes('/onboarding')){
         return <OnboardingPage/>;
     }
