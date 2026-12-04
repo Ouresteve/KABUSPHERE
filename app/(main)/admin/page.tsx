@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Activity, ArrowLeft, ImagePlus, Package, ShieldCheck, Users } from 'lucide-react';
+import { Activity, ArrowLeft, ImagePlus, Package, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
@@ -119,6 +119,7 @@ export default function AdminPage() {
   const [schoolBadgeError, setSchoolBadgeError] = useState('');
   const [schoolBadgeNotice, setSchoolBadgeNotice] = useState('');
   const [creatingSchoolBadge, setCreatingSchoolBadge] = useState(false);
+  const [deletingSchoolBadgeId, setDeletingSchoolBadgeId] = useState('');
   const [schoolBadgeImage, setSchoolBadgeImage] = useState<{ file: File; preview: string } | null>(null);
   const [clubStatusBusy, setClubStatusBusy] = useState('');
   const [selectedClubId, setSelectedClubId] = useState('');
@@ -309,6 +310,28 @@ export default function AdminPage() {
       setSchoolBadgeImage(null);
     }
     setCreatingSchoolBadge(false);
+  };
+
+  const deleteSchoolBadge = async (badge: SchoolBadge) => {
+    const confirmation = `Permanently delete the ${badge.name} school badge? This will remove it from every user's profile and cannot be undone.`;
+    if (!window.confirm(confirmation)) return;
+
+    setDeletingSchoolBadgeId(badge.id);
+    setSchoolBadgeError('');
+    setSchoolBadgeNotice('');
+    const { error: deleteError } = await supabase.rpc('delete_school_badge', {
+      p_badge_id: badge.id,
+    });
+
+    if (deleteError) {
+      setSchoolBadgeError(deleteError.message);
+      setDeletingSchoolBadgeId('');
+      return;
+    }
+
+    setSchoolBadges((current) => current.filter((item) => item.id !== badge.id));
+    setSchoolBadgeNotice(`${badge.name} school badge deleted.`);
+    setDeletingSchoolBadgeId('');
   };
 
   const setUserSchool = async (account: CampusUser, schoolId: string) => {
@@ -507,25 +530,37 @@ export default function AdminPage() {
           {schoolBadges.length > 0 && (
             <ul className="divide-y border-t px-6">
               {schoolBadges.map((badge) => (
-                <li key={badge.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                  <span className="inline-flex items-center gap-3 font-semibold text-[#001533]">
-                    {badge.image_url ? (
-                      <Image
-                        src={badge.image_url}
-                        alt=""
-                        width={36}
-                        height={36}
-                        unoptimized
-                        className="h-9 w-9 rounded-lg border object-cover"
-                      />
-                    ) : (
-                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-[#0047B3]">
-                        <ImagePlus className="h-4 w-4" />
-                      </span>
-                    )}
-                    {badge.name}
-                  </span>
-                  <span className="text-gray-500">{badge.campus_schools?.[0]?.name} · {badge.campuses?.[0]?.name}</span>
+                <li key={badge.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                  <div className="flex min-w-0 flex-wrap items-center gap-3">
+                    <span className="inline-flex items-center gap-3 font-semibold text-[#001533]">
+                      {badge.image_url ? (
+                        <Image
+                          src={badge.image_url}
+                          alt=""
+                          width={36}
+                          height={36}
+                          unoptimized
+                          className="h-9 w-9 rounded-lg border object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-[#0047B3]">
+                          <ImagePlus className="h-4 w-4" />
+                        </span>
+                      )}
+                      {badge.name}
+                    </span>
+                    <span className="text-gray-500">{badge.campus_schools?.[0]?.name} · {badge.campuses?.[0]?.name}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!!deletingSchoolBadgeId}
+                    onClick={() => void deleteSchoolBadge(badge)}
+                    aria-label={`Delete ${badge.name} school badge`}
+                    className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
+                  >
+                    <Trash2 aria-hidden="true" className="h-4 w-4" />
+                    {deletingSchoolBadgeId === badge.id ? 'Deleting...' : 'Delete'}
+                  </button>
                 </li>
               ))}
             </ul>
