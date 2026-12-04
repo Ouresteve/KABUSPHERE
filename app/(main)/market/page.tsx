@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { Search, SlidersHorizontal, Store, User, Heart, MessageCircle, Plus, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { UserName, type UserBadge } from '@/components/UserName';
+import { playLikeSound } from '@/lib/like-sound';
 
 type Product = {
   id: string;
@@ -23,6 +25,7 @@ type Product = {
 const categories = ['All', 'Electronics', 'Fashion', 'Books', 'Food', 'Beauty', 'Furniture', 'Services', 'Other'];
 
 export default function MarketPage() {
+  const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,6 +35,29 @@ export default function MarketPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [showMobileSearch, setShowMobileSearch] = useState(true);
+  const previousScrollY = useRef(0);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentScrollY = Math.max(window.scrollY, 0);
+      const scrollDelta = currentScrollY - previousScrollY.current;
+
+      if (currentScrollY < 80) {
+        setShowMobileSearch(true);
+        previousScrollY.current = currentScrollY;
+      } else if (scrollDelta > 8) {
+        setShowMobileSearch(false);
+        previousScrollY.current = currentScrollY;
+      } else if (scrollDelta < -8) {
+        setShowMobileSearch(true);
+        previousScrollY.current = currentScrollY;
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   useEffect(() => {
     const fetchProducts = async () => {
@@ -79,7 +105,7 @@ export default function MarketPage() {
 
   const toggleFavorite = async (productId: string) => {
     if (!user) {
-      window.location.href = '/login';
+      router.push('/login');
       return;
     }
 
@@ -94,6 +120,7 @@ export default function MarketPage() {
     if (isFavorite) {
       await supabase.from('product_favorites').delete().eq('product_id', productId).eq('user_id', user.id);
     } else {
+      playLikeSound();
       await supabase.from('product_favorites').insert({ product_id: productId, user_id: user.id });
     }
   };
@@ -124,9 +151,9 @@ export default function MarketPage() {
             <h1 className="text-2xl font-bold text-[#001533]">Marketplace</h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {!user && <button onClick={() => window.location.href = '/login'} className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#0047B3] hover:bg-blue-50">Sign in</button>}
+            {!user && <button onClick={() => router.push('/login')} className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#0047B3] hover:bg-blue-50">Sign in</button>}
             <button
-              onClick={() => user ? window.location.href = '/market/list' : window.location.href = '/login'}
+              onClick={() => router.push(user ? '/market/list' : '/login')}
               className="hidden items-center gap-2 rounded-xl bg-[#0047B3] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#003B99] lg:flex"
             >
               <Plus className="h-4 w-4" />
@@ -136,7 +163,15 @@ export default function MarketPage() {
         </div>
       </div>
 
-      <div className="sticky top-[89px] z-30 border-b bg-white/95 px-4 py-3 shadow-sm backdrop-blur lg:hidden">
+      <div
+        aria-hidden={!showMobileSearch}
+        inert={!showMobileSearch}
+        className={`sticky top-[89px] z-30 border-b bg-white/95 px-4 py-3 shadow-sm backdrop-blur transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none lg:hidden ${
+          showMobileSearch
+            ? 'translate-y-0 opacity-100'
+            : 'pointer-events-none -translate-y-full opacity-0'
+        }`}
+      >
         <div className="mx-auto flex max-w-6xl items-center gap-3 rounded-2xl border border-gray-200 bg-white p-2">
           <Search className="ml-2 h-5 w-5 shrink-0 text-gray-400" />
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products..." className="min-w-0 flex-1 bg-transparent px-1 py-2 text-sm text-gray-800 outline-none" />
@@ -213,7 +248,19 @@ export default function MarketPage() {
                       <button type="button" onClick={() => setSelectedProduct(product)} className="line-clamp-2 text-left text-sm font-semibold text-[#001533] hover:text-[#0047B3] sm:text-base">{product.title}</button>
                       <p className="mt-1 shrink-0 text-sm font-bold text-[#0047B3] sm:mt-0 sm:text-base">KSh {Number(product.price).toLocaleString()}</p>
                     </div>
-                    <button type="button" onClick={() => setSelectedProduct(product)} className="mt-2 line-clamp-2 text-left text-xs leading-relaxed text-gray-500 sm:text-sm">{product.description}</button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProduct(product)}
+                      className="mt-2 block w-full min-w-0 line-clamp-2 text-left text-xs leading-relaxed text-gray-500 sm:text-sm"
+                      style={{
+                        display: '-webkit-box',
+                        WebkitBoxOrient: 'vertical',
+                        WebkitLineClamp: 2,
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {product.description}
+                    </button>
                     <div className="mt-3 flex min-w-0 items-center gap-1.5 text-[10px] text-gray-500 sm:mt-4 sm:gap-2 sm:text-xs">
                       {product.profiles?.avatar_url ? <img src={product.profiles.avatar_url} alt="" className="h-6 w-6 rounded-full object-cover" /> : <User className="h-5 w-5" />}
                       <UserName

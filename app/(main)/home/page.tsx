@@ -14,6 +14,7 @@ import Image from 'next/image';
 import { subscribeToPushNotifications } from '@/lib/push-notifications';
 
 import { sendPushNotification } from '@/lib/send-notification';
+import { playLikeSound } from '@/lib/like-sound';
 import { UserName, type UserBadge } from '@/components/UserName';
 type post_views = {
   id: string;
@@ -259,59 +260,7 @@ export default function HomePage() {
       p.id === postId ? { ...p, likes_count: p.likes_count + 1 } : p
     ));
 
-    // Play sound effect
-    try {
-      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioContextClass) return;
-      
-      const audioContext = new AudioContextClass();
-      const now = audioContext.currentTime;
-      const osc = audioContext.createOscillator();
-      const gain = audioContext.createGain();
-      
-      osc.connect(gain);
-      gain.connect(audioContext.destination);
-      
-      osc.frequency.setValueAtTime(800, now);
-      osc.frequency.exponentialRampToValueAtTime(1000, now + 0.1);
-      
-      gain.gain.setValueAtTime(0.3, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
-      
-      osc.start(now);
-      osc.stop(now + 0.15);
-     /* const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-  if (!AudioContextClass) return;
-  
-  const audioContext = new AudioContextClass();
-  
-  // 1. Fetch your custom sound file from the public folder
-  const response = await fetch('/sounds/notification.mp3');
-  const arrayBuffer = await response.arrayBuffer();
-  
-  // 2. Decode the raw audio data into an audio buffer
-  const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-  
-  // 3. Create a buffer source instead of an oscillator
-  const source = audioContext.createBufferSource();
-  source.buffer = audioBuffer;
-  
-  const gain = audioContext.createGain();
-  const now = audioContext.currentTime;
-  
-  // 4. Assemble the audio processing graph
-  source.connect(gain);
-  gain.connect(audioContext.destination);
-  
-  // Apply your volume fade settings
-  gain.gain.setValueAtTime(0.3, now);
-  gain.gain.exponentialRampToValueAtTime(0.01, now + audioBuffer.duration);
-  
-  // 5. Start playback immediately
-  source.start(now);*/
-    } catch (err) {
-      console.log('Audio not available:', err);
-    }
+    playLikeSound();
 
     // Update database
     const { error } = await supabase
